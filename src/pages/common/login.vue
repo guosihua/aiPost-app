@@ -1,0 +1,421 @@
+<script setup lang="ts">
+import { LockOutlined, MobileOutlined, UserOutlined } from '@ant-design/icons-vue'
+import { delayTimer } from '@v-c/utils'
+import { AxiosError } from 'axios'
+import RegisterFormModal from '../account/components/RegisterFormModal.vue'
+import ForgotPasswordFormModal from '../account/components/ForgotPasswordFormModal.vue'
+import SliderVerify from './slider-verify.vue'
+import GlobalLayoutFooter from '~/layouts/components/global-footer/index.vue'
+import { getQueryParam } from '~/utils/tools'
+import type { LoginMobileParams, LoginParams } from '~@/api/common/login'
+import pageBubble from '@/utils/page-bubble'
+
+const message = useMessage()
+// const notification = useNotification()
+const appStore = useAppStore()
+const { layoutSetting } = storeToRefs(appStore)
+const router = useRouter()
+const userStore = useUserStore()
+const loginModel = reactive({
+  username: undefined,
+  password: undefined,
+  mobile: undefined,
+  code: undefined,
+  type: 'account',
+  // remember: true,
+  imgValidCode: undefined,
+})
+const { t } = useI18nLocale()
+const formRef = shallowRef()
+const sliderVerifyRef = shallowRef()
+const codeLoading = shallowRef(false)
+const resetCounter = 60
+const submitLoading = shallowRef(false)
+const errorAlert = shallowRef(false)
+const errorAlertMsg = shallowRef()
+const bubbleCanvas = ref<HTMLCanvasElement>()
+const { counter, pause, reset, resume, isActive } = useInterval(1000, {
+  controls: true,
+  immediate: false,
+  callback(count) {
+    if (count) {
+      if (count === resetCounter)
+        pause()
+    }
+  },
+})
+
+function resetForm() {
+  formRef.value?.resetFields()
+  sliderVerifyRef.value?.reset()
+}
+
+async function getCode() {
+  codeLoading.value = true
+  try {
+    await formRef.value.validate(['mobile'])
+    setTimeout(() => {
+      reset()
+      resume()
+      codeLoading.value = false
+      message.success('验证码是：123456')
+    }, 3000)
+  }
+  catch (error) {
+    codeLoading.value = false
+  }
+}
+
+function handleVerifySuccess(imgValidCode: number) {
+  formRef.value.resetFields(['imgValidCode'])
+  loginModel.imgValidCode = imgValidCode
+}
+
+function handleVerifyFailure() {
+  loginModel.imgValidCode = undefined
+}
+
+async function submit() {
+  try {
+    await formRef.value?.validate()
+    let params: LoginParams | LoginMobileParams
+
+    if (loginModel.type === 'account') {
+      params = {
+        account: loginModel.username,
+        password: loginModel.password,
+        imgValidCode: loginModel.imgValidCode,
+      } as unknown as LoginParams
+    }
+    else {
+      params = {
+        mobile: loginModel.mobile,
+        code: loginModel.code,
+        type: 'mobile',
+      } as unknown as LoginMobileParams
+    }
+
+    submitLoading.value = true
+    try {
+      await userStore.login(params)
+      // notification.success({
+      //   message: '登录成功',
+      //   description: '欢迎回来！',
+      //   duration: 3,
+      // })
+      // 获取当前是否存在重定向的链接，如果存在就走重定向的地址
+      const redirect = getQueryParam('redirect', '/')
+      router.push({
+        path: redirect,
+        replace: true,
+      })
+    }
+    catch (e) {
+      errorAlert.value = true
+      errorAlertMsg.value = e?.message || t('pages.login.accountLogin.errorMessage')
+      submitLoading.value = false
+    }
+  }
+  catch (e) {
+    if (e instanceof AxiosError)
+      errorAlert.value = true
+    errorAlertMsg.value = t('pages.login.accountLogin.errorMessage')
+  }
+}
+
+const registerFormModalRef = ref()
+function openResgiter() {
+  registerFormModalRef.value.open()
+}
+
+const forgotPasswordFormModalRef = ref()
+function openForgotPassword() {
+  forgotPasswordFormModalRef.value.open()
+}
+
+function registerSuccess() {
+  resetForm()
+}
+
+onMounted(async () => {
+  await delayTimer(300)
+  pageBubble.init(unref(bubbleCanvas)!)
+})
+
+onBeforeUnmount(() => {
+  pageBubble.removeListeners()
+})
+</script>
+
+<template>
+  <div class="login-container">
+    <div h-screen w-screen absolute z-10>
+      <canvas ref="bubbleCanvas" />
+    </div>
+    <div class="login-content flex-center">
+      <div class="ant-pro-form-login-main rounded">
+        <!-- 登录头部 -->
+        <div class="flex-between h-15 px-4 mb-[2px]">
+          <div class="flex-end">
+            <span class="ant-pro-form-login-logo">
+              <img w-full h-full object-cover src="/logo.png">
+            </span>
+            <!-- <span class="ant-pro-form-login-title">
+              iService
+            </span>
+            <span class="ant-pro-form-login-desc">
+              {{ t("pages.layouts.userLayout.title") }}
+            </span> -->
+          </div>
+          <div class="login-lang flex-center relative z-11">
+            <!-- <span
+              class="flex-center cursor-pointer text-16px"
+              @click="appStore.toggleTheme(layoutSetting.theme === 'dark' ? 'light' : 'dark')"
+            > -->
+            <!-- 亮色和暗黑模式切换按钮 -->
+            <!-- <template v-if="layoutSetting.theme === 'light'">
+                <carbon-moon />
+              </template>
+              <template v-else>
+                <carbon-sun />
+              </template>
+            </span> -->
+            <!-- <SelectLang /> -->
+          </div>
+        </div>
+        <!-- <a-divider m-0 /> -->
+        <!-- 登录主体 -->
+        <div class="box-border flex min-h-[520px]">
+          <!-- 登录框左侧 bg-[var(--bg-color-container)] -->
+          <div class="ant-pro-form-login-main-left min-h-[520px] flex-center">
+            <!-- <img src="@/assets/images/login-left.png" class="h-5/6 w-5/6"> -->
+          </div>
+          <!-- <a-divider m-0 type="vertical" class="ant-pro-login-divider  min-h-[520px]" /> -->
+          <!-- 登录框右侧 -->
+          <div class="ant-pro-form-login-main-right px-5 w-[435px] flex-center flex-col relative z-11">
+            <!-- <div class="text-center py-6 text-2xl">
+              {{ t('pages.login.tips') }}
+            </div> -->
+            <a-form ref="formRef" :model="loginModel">
+              <!-- <a-tabs v-model:active-key="loginModel.type" centered>
+                <a-tab-pane key="account" :tab="t('pages.login.accountLogin.tab')" />
+                <a-tab-pane key="mobile" :tab="t('pages.login.phoneLogin.tab')" />
+              </a-tabs> -->
+              <!-- 判断是否存在error -->
+              <a-alert v-if="errorAlert && loginModel.type === 'account'" mb-24px :message="errorAlertMsg" type="error" show-icon style="width: 300px" />
+              <a-alert v-if="errorAlert && loginModel.type === 'mobile'" mb-24px :message="t('pages.login.phoneLogin.errorMessage')" type="error" show-icon />
+              <template v-if="loginModel.type === 'account'">
+                <a-form-item name="username" :rules="[{ required: true, message: t('pages.login.username.required') }]">
+                  <a-input v-model:value="loginModel.username" allow-clear autocomplete="off" :placeholder="t('pages.login.username.placeholder')" size="large" @press-enter="submit">
+                    <template #prefix>
+                      <UserOutlined />
+                    </template>
+                  </a-input>
+                </a-form-item>
+                <a-form-item name="password" :rules="[{ required: true, message: t('pages.login.password.required') }]">
+                  <a-input-password v-model:value="loginModel.password" allow-clear :placeholder="t('pages.login.password.placeholder')" size="large" @press-enter="submit">
+                    <template #prefix>
+                      <LockOutlined />
+                    </template>
+                  </a-input-password>
+                </a-form-item>
+                <a-form-item name="imgValidCode" :rules="[{ required: true, message: t('pages.login.verified.required') }]">
+                  <SliderVerify ref="sliderVerifyRef" :success-text="t('pages.login.verified.success')" @success="handleVerifySuccess" @failure="handleVerifyFailure" />
+                </a-form-item>
+              </template>
+              <template v-if="loginModel.type === 'mobile'">
+                <a-form-item
+                  name="mobile"
+                  :rules="[
+                    { required: true, message: t('pages.login.phoneNumber.required') },
+                    {
+                      pattern: /^(86)?1([38][0-9]|4[579]|5[0-35-9]|6[6]|7[0135678]|9[89])[0-9]{8}$/,
+                      message: t('pages.login.phoneNumber.invalid'),
+                    },
+                  ]"
+                >
+                  <a-input v-model:value="loginModel.mobile" allow-clear :placeholder="t('pages.login.phoneNumber.placeholder')" size="large" @press-enter="submit">
+                    <template #prefix>
+                      <MobileOutlined />
+                    </template>
+                  </a-input>
+                </a-form-item>
+                <a-form-item name="code" :rules="[{ required: true, message: t('pages.login.captcha.required') }]">
+                  <div flex items-center>
+                    <a-input v-model:value="loginModel.code" style="flex: 1 1 0%; transition: width 0.3s ease 0s; margin-right: 8px" allow-clear :placeholder="t('pages.login.captcha.placeholder')" size="large" @press-enter="submit">
+                      <template #prefix>
+                        <LockOutlined />
+                      </template>
+                    </a-input>
+                    <a-button :loading="codeLoading" :disabled="isActive" size="large" @click="getCode">
+                      <template v-if="!isActive">
+                        {{ t('pages.login.phoneLogin.getVerificationCode') }}
+                      </template>
+                      <template v-else>
+                        {{ resetCounter - counter }} {{ t('pages.getCaptchaSecondText') }}
+                      </template>
+                    </a-button>
+                  </div>
+                </a-form-item>
+              </template>
+              <a-button type="primary" block :loading="submitLoading" size="large" @click="submit">
+                {{ t('pages.login.submit') }}
+              </a-button>
+
+              <div class="mt-14px flex-between">
+                <a @click="openResgiter">{{ t('pages.login.registerAccount') }}</a>
+                <a @click="openForgotPassword">{{ t('pages.login.forgotPassword') }}</a>
+              </div>
+            </a-form>
+            <a-divider />
+            <div class="ant-pro-form-login-other">
+              <a-typography-text type="secondary">
+                {{ t('pages.brower.tips') }}
+              </a-typography-text>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div py-24px px-50px fixed bottom-0 z-11 w-screen :data-theme="layoutSetting.theme" text-14px>
+      <!--  icp="杭ICP备33010802004416" -->
+      <GlobalLayoutFooter :copyright="layoutSetting.copyright">
+        <template #renderFooterLinks />
+      </GlobalLayoutFooter>
+    </div>
+  </div>
+
+  <!-- 注册Modal -->
+  <RegisterFormModal ref="registerFormModalRef" @submit-success="registerSuccess" />
+  <!-- 忘记密码Modal -->
+  <ForgotPasswordFormModal ref="forgotPasswordFormModalRef" />
+</template>
+
+<style lang="less" scoped>
+.login-container {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: auto;
+  background-color: var(--bg-color-container);
+  background-image: url(@/assets/images/login_bg.jpg);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: cover;
+}
+
+.login-lang {
+  height: 40px;
+  line-height: 44px;
+}
+
+.login-content {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+}
+
+.ant-pro-form-login-container {
+  display: flex;
+  flex: 1 1;
+  flex-direction: column;
+  height: 100%;
+  padding: 32px 0;
+  overflow: auto;
+  background: inherit;
+}
+
+.ant-pro-form-login-header a {
+  text-decoration: none;
+}
+
+.ant-pro-form-login-title {
+  color: var(--text-color);
+  font-weight: 600;
+  font-size: 33px;
+  line-height: 1;
+}
+
+.ant-pro-form-login-logo {
+  // width: 44px;
+  height: 50px;
+  margin-right: 16px;
+  vertical-align: top;
+}
+
+.ant-pro-form-login-desc {
+  color: var(--text-color-1);
+  font-size: 14px;
+  margin-left: 16px;
+}
+
+.ant-pro-form-login-main-right {
+  .ant-tabs-nav-list {
+    margin: 0 auto;
+    font-size: 16px;
+  }
+
+  .ant-pro-form-login-other {
+    line-height: 22px;
+    text-align: center;
+  }
+}
+
+.ant-pro-form-login-main {
+  box-shadow: var(--c-shadow);
+}
+
+.icon {
+  margin-left: 8px;
+  color: var(--text-color-2);
+  font-size: 24px;
+  vertical-align: middle;
+  cursor: pointer;
+  transition: color 0.3s;
+
+  &:hover {
+    color: var(--pro-ant-color-primary);
+  }
+}
+.login-media(@width:100%) {
+  .ant-pro-form-login-main {
+    width: @width;
+  }
+  .ant-pro-form-login-main-left {
+    display: none;
+  }
+  .ant-pro-form-login-main-right {
+    width: 100%;
+  }
+  .ant-pro-form-login-desc {
+    display: none;
+  }
+}
+@media (min-width: 992px) {
+  .ant-pro-form-login-main-left {
+    width: 600px;
+  }
+  .ant-pro-form-login-main {
+    background-color: var(--bg-color-container);
+    background-image: url(@/assets/images/login_contain_bg.png);
+    background-repeat: no-repeat;
+    background-position: left top;
+    background-size: cover;
+  }
+}
+@media (min-width: 768px) and (max-width: 991px) {
+  .ant-pro-login-divider {
+    display: none;
+  }
+  .login-media(400px);
+}
+@media screen and (max-width: 767px) {
+  .login-media(350px);
+
+  .ant-pro-login-divider {
+    display: none;
+  }
+}
+</style>

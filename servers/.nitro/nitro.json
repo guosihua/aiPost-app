@@ -1,0 +1,17 @@
+{
+  "date": "2025-04-08T03:01:02.262Z",
+  "preset": "nitro-dev",
+  "framework": {
+    "name": "nitro",
+    "version": ""
+  },
+  "versions": {
+    "nitro": "2.11.8"
+  },
+  "dev": {
+    "pid": 80048,
+    "workerAddress": {
+      "socketPath": "\\\\.\\pipe\\nitro-worker-80048-15-15-9224.sock"
+    }
+  }
+}
